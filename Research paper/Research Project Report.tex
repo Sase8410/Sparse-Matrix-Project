@@ -1,0 +1,401 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{parskip}     
+\usepackage{microtype}  
+\usepackage{amsmath, amssymb}
+\usepackage{amsthm}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+
+\begin{document}
+	
+	\begin{abstract}
+		Homomorphic and encrypted inference enable machine learning models to operate on sensitive data without revealing inputs or model parameters, but the high computational cost of encrypted arithmetic remains a major barrier to practical deployment. One common strategy for reducing this cost is sparsity, yet most approaches consider only sparsity density and ignore the impact of sparsity structure.
+		
+		In this work, we study how structured sparsity patterns affect the tradeoff between computational cost and classification accuracy in encrypted inference. Using a linear classification framework and an abstract encrypted arithmetic model, we evaluate four sparsity patterns—random, block, banded, and row--column—across multiple sparsity densities. We measure encrypted additions, encrypted multiplications, runtime, and predictive performance on datasets ranging from low-dimensional tabular data to high-dimensional image data.
+		
+		Our results show that sparsity yields substantial and predictable reductions in encrypted inference cost, and that sparsity structure plays a critical role in determining efficiency. Models with identical sparsity densities can exhibit markedly different cost--accuracy tradeoffs depending on the arrangement of nonzero weights. Across datasets, accuracy degrades smoothly as sparsity increases, and several structured sparsity configurations achieve favorable Pareto tradeoffs between cost and performance.
+		
+		These findings demonstrate that structured sparsity is an effective design tool for scalable encrypted inference, enabling practitioners to balance privacy-preserving computation cost and model accuracy in a controlled and principled manner.
+	\end{abstract}
+	
+	\section{Introduction}
+	
+	Homomorphic and encrypted inference enable machine learning models to operate on sensitive data without revealing either the inputs or the model parameters. While this paradigm offers strong privacy guarantees, it comes at a significant computational cost. In particular, encrypted arithmetic—especially multiplication—can be several orders of magnitude more expensive than its plaintext counterpart. As a result, even simple linear models can become prohibitively slow when deployed under encryption.
+	
+	One commonly proposed approach to reducing encrypted inference cost is \emph{sparsity}. By zeroing out model parameters, the number of encrypted arithmetic operations required at inference time can be reduced. However, most existing approaches treat sparsity as a scalar quantity—namely, the fraction of nonzero weights—without considering how those nonzeros are arranged within the model matrix. In practice, the \emph{structure} of sparsity may strongly influence both computational cost and predictive performance.
+	
+	In this work, we investigate how \emph{structured sparsity patterns} affect the tradeoff between accuracy and computational cost in encrypted inference. Rather than focusing solely on sparsity density, we compare several structured sparsity layouts and analyze their impact on encrypted additions, encrypted multiplications, runtime, and classification accuracy.
+	
+	\subsection*{Contributions}
+	The main contributions of this work are:
+	\begin{itemize}
+		\item A controlled encrypted inference framework that explicitly tracks encrypted additions, encrypted multiplications, and runtime.
+		\item A systematic comparison of four sparsity patterns—random, block, banded, and row--column—across multiple sparsity densities.
+		\item An empirical evaluation of cost--accuracy tradeoffs on datasets with varying dimensionality.
+		\item Pareto-style analyses identifying sparsity configurations that offer favorable tradeoffs for encrypted deployment.
+	\end{itemize}
+	
+	\section{Background and Problem Setting}
+	
+	\subsection{Encrypted Inference Model}
+	
+	We consider an abstract encrypted inference setting in which all arithmetic operations are performed on encrypted values. Encrypted scalars are represented using a wrapper abstraction that supports encrypted addition, encrypted multiplication, and decryption for evaluation purposes. Each encrypted operation increments a global cost counter, allowing precise accounting of computational effort independent of hardware.
+	
+	This abstraction is not tied to a specific homomorphic encryption scheme. Instead, it models dominant cost factors common across practical systems: encrypted additions, encrypted multiplications, and overall runtime. We do not model ciphertext noise growth or bootstrapping, and focus exclusively on inference-time computation.
+	
+	\subsection{Linear Classification Under Encryption}
+	
+	We study linear classifiers of the form
+	\begin{equation}
+		\hat{y} = \arg\max_{k} \left( W_k x \right),
+	\end{equation}
+	where \( x \in \mathbb{R}^d \) is an input feature vector and \( W \in \mathbb{R}^{C \times d} \) is a weight matrix with one row per class.
+	
+	Linear models are particularly well suited to encrypted inference: they require only additions and multiplications, their computational cost scales directly with the number of nonzero weights, and they serve as a common baseline in privacy-preserving learning. All models in this work are trained in plaintext and evaluated under encryption.
+	
+	\section{Structured Sparsity Patterns}
+	
+	\subsection{Sparsity Density}
+	
+	Let \( W \in \mathbb{R}^{C \times d} \) denote a weight matrix. We define sparsity density as
+	\begin{equation}
+		\rho = \frac{\mathrm{nnz}(W)}{C \cdot d},
+	\end{equation}
+	where \( \mathrm{nnz}(W) \) denotes the number of nonzero entries. Lower densities reduce the number of encrypted multiplications and additions required during inference.
+	
+	While density determines the \emph{quantity} of computation, it does not uniquely determine how computation is distributed. Two matrices with identical density may exhibit very different computational behavior depending on the arrangement of nonzero entries.
+	
+	\subsection{Sparsity Patterns}
+	
+	We study four sparsity patterns with identical target densities:
+	\begin{itemize}
+		\item \textbf{Random}: Nonzero entries are placed uniformly at random.
+		\item \textbf{Block}: Nonzeros form contiguous rectangular blocks.
+		\item \textbf{Band}: Nonzeros are concentrated near the main diagonal.
+		\item \textbf{Row--Column}: Entire rows and columns are selectively retained.
+	\end{itemize}
+	
+	Each pattern produces the same number of nonzeros at a given density, isolating the effect of sparsity \emph{structure} from overall sparsity.
+	
+	\section{Experimental Setup}
+	
+	\subsection{Datasets}
+	
+	Experiments are conducted on several publicly available datasets with increasing dimensionality:
+	\begin{itemize}
+		\item \textbf{Iris}: 3 classes, 4 features.
+		\item \textbf{Wine}: 3 classes, 13 features.
+		\item \textbf{Credit/Breast-style tabular dataset}: Binary classification, 10 features.
+		\item \textbf{MNIST (subset)}: 10 classes, 784 features; a subset of 1000 samples is used for computational efficiency.
+	\end{itemize}
+	
+	These datasets allow us to examine how sparsity effects scale from low-dimensional to high-dimensional settings.
+	
+	\subsection{Training and Evaluation Protocol}
+	
+	For each dataset, data are randomly split into 70\% training and 30\% testing sets. Features are standardized using training-set statistics. A dense linear classifier is trained using least-squares regression, and sparse variants are constructed by masking the dense weight matrix according to a specified sparsity pattern and density.
+	
+	Inference is performed entirely using encrypted arithmetic. For each configuration, we measure:
+	\begin{itemize}
+		\item Number of encrypted additions,
+		\item Number of encrypted multiplications,
+		\item Wall-clock runtime,
+		\item Classification accuracy.
+	\end{itemize}
+	
+	All results are compared against a dense baseline trained and evaluated in plaintext.
+	
+	\section{Results and Analysis}
+	
+	This section evaluates the effect of structured sparsity on encrypted inference cost and classification accuracy across multiple datasets. We analyze encrypted operation counts, runtime behavior, predictive performance, and Pareto-optimal tradeoffs, with a particular focus on how these effects scale with feature dimensionality and dataset complexity.
+	
+	\subsection{Tradeoff Curves Across Datasets}
+	
+	Figures~\ref{fig:iris_tradeoffs}--\ref{fig:mnist_tradeoffs} summarize encrypted additions, encrypted multiplications, runtime, and classification accuracy as functions of sparsity density for each dataset. Across all datasets, encrypted operation counts and runtime increase monotonically with sparsity density, while classification accuracy generally improves with increasing density and approaches the dense baseline.
+	
+	Despite differences in dimensionality and task complexity, the relative ordering of sparsity patterns is consistent across datasets. Row--column sparsity incurs the highest encrypted cost, banded sparsity is typically the cheapest, and random and block sparsity exhibit intermediate behavior. These results demonstrate that sparsity structure, not just sparsity density, plays a critical role in encrypted inference efficiency.
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/iris_adds.pdf}
+			\caption{Adds vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/iris_muls.pdf}
+			\caption{Muls vs density}
+		\end{subfigure}
+		
+		\vspace{0.5em}
+		
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/iris_runtime.pdf}
+			\caption{Runtime vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/iris_accuracy.pdf}
+			\caption{Accuracy vs density}
+		\end{subfigure}
+		\caption{Encrypted inference tradeoffs on Iris across sparsity patterns and densities.}
+		\label{fig:iris_tradeoffs}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/wine_adds.pdf}
+			\caption{Adds vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/wine_muls.pdf}
+			\caption{Muls vs density}
+		\end{subfigure}
+		
+		\vspace{0.5em}
+		
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/wine_runtime.pdf}
+			\caption{Runtime vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/wine_accuracy.pdf}
+			\caption{Accuracy vs density}
+		\end{subfigure}
+		\caption{Encrypted inference tradeoffs on Wine across sparsity patterns and densities.}
+		\label{fig:wine_tradeoffs}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/breast_adds.pdf}
+			\caption{Adds vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/breast_muls.pdf}
+			\caption{Muls vs density}
+		\end{subfigure}
+		
+		\vspace{0.5em}
+		
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/breast_runtime.pdf}
+			\caption{Runtime vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/breast_accuracy.pdf}
+			\caption{Accuracy vs density}
+		\end{subfigure}
+		\caption{Encrypted inference tradeoffs on the credit/breast-style tabular dataset across sparsity patterns and densities.}
+		\label{fig:breast_tradeoffs}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/mnist_adds.pdf}
+			\caption{Adds vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/mnist_muls.pdf}
+			\caption{Muls vs density}
+		\end{subfigure}
+		
+		\vspace{0.5em}
+		
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/mnist_runtime.pdf}
+			\caption{Runtime vs density}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/mnist_accuracy.pdf}
+			\caption{Accuracy vs density}
+		\end{subfigure}
+		\caption{Encrypted inference tradeoffs on MNIST (subset) across sparsity patterns and densities.}
+		\label{fig:mnist_tradeoffs}
+	\end{figure}
+	
+	
+	\subsection{Encrypted Operation Cost}
+	
+	Across all datasets, encrypted additions and encrypted multiplications grow approximately linearly with sparsity density, reflecting the direct dependence of encrypted computation on the number of nonzero weights. However, for a fixed density, sparsity structure significantly affects the total number of encrypted operations.
+	
+	Row--column sparsity consistently results in the highest operation counts due to the concentration of nonzero weights along entire rows and columns, maximizing active computations per output class. In contrast, banded sparsity minimizes encrypted operations by restricting nonzeros to a narrow region of the weight matrix. Random and block sparsity patterns occupy intermediate regimes.
+	
+	Importantly, this ordering is preserved from low-dimensional datasets such as Iris and Wine to the high-dimensional MNIST dataset, indicating that the impact of sparsity structure is largely independent of the underlying data distribution.
+	
+	\subsection{Runtime Scaling}
+	
+	Runtime trends closely mirror encrypted operation counts across all datasets, confirming that encrypted additions and multiplications dominate inference cost in this setting. As sparsity density increases, runtime grows smoothly and predictably.
+	
+	High-dimensional datasets such as MNIST exhibit the greatest sensitivity to sparsity density, where small increases in density lead to substantial increases in runtime. Low-dimensional datasets show smaller absolute runtimes, but similar relative scaling trends. These results highlight the importance of sparsity for making encrypted inference tractable in high-dimensional settings.
+	
+	\subsection{Accuracy as a Function of Sparsity}
+	
+	Classification accuracy as a function of sparsity density is shown in Figures~\ref{fig:iris_tradeoffs}--\ref{fig:mnist_tradeoffs}, with dense baseline performance indicated for reference. As expected, dense models achieve the highest accuracy. Sparse models, however, retain a significant fraction of dense accuracy at moderate densities.
+	
+	At very low densities, accuracy degradation is more pronounced, particularly for structured patterns such as block and banded sparsity. As density increases, accuracy improves smoothly and approaches the dense baseline. In several tabular datasets, sparse models achieve accuracy comparable to or slightly exceeding the dense baseline at intermediate densities, suggesting an implicit regularization effect introduced by sparsification.
+	
+	For MNIST, absolute accuracy is lower due to the use of a linear classifier, but relative trends remain consistent, demonstrating stable and predictable sparsity–accuracy tradeoffs even in high-dimensional settings.
+	
+	\subsection{Pareto Tradeoff Analysis}
+	
+	Figures~\ref{fig:iris_pareto}--\ref{fig:mnist_pareto} present Pareto-style plots comparing classification accuracy against encrypted computation cost, measured in encrypted additions and encrypted multiplications. These plots jointly visualize cost and performance, highlighting sparsity configurations that achieve favorable tradeoffs.
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/iris_pareto_adds.pdf}
+			\caption{Accuracy vs additions}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/iris_pareto_muls.pdf}
+			\caption{Accuracy vs multiplications}
+		\end{subfigure}
+		\caption{Pareto-style tradeoffs on Iris between accuracy and encrypted computation cost.}
+		\label{fig:iris_pareto}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/wine_pareto_adds.pdf}
+			\caption{Accuracy vs additions}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/wine_pareto_muls.pdf}
+			\caption{Accuracy vs multiplications}
+		\end{subfigure}
+		\caption{Pareto-style tradeoffs on Wine between accuracy and encrypted computation cost.}
+		\label{fig:wine_pareto}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/breast_pareto_adds.pdf}
+			\caption{Accuracy vs additions}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/breast_pareto_muls.pdf}
+			\caption{Accuracy vs multiplications}
+		\end{subfigure}
+		\caption{Pareto-style tradeoffs on the credit/breast-style tabular dataset between accuracy and encrypted computation cost.}
+		\label{fig:breast_pareto}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\centering
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/mnist_pareto_adds.pdf}
+			\caption{Accuracy vs additions}
+		\end{subfigure}
+		\hfill
+		\begin{subfigure}[t]{0.48\linewidth}
+			\centering
+			\includegraphics[width=\linewidth]{figures/mnist_pareto_muls.pdf}
+			\caption{Accuracy vs multiplications}
+		\end{subfigure}
+		\caption{Pareto-style tradeoffs on MNIST (subset) between accuracy and encrypted computation cost.}
+		\label{fig:mnist_pareto}
+	\end{figure}
+	
+	
+	Random sparsity frequently lies near the Pareto frontier at low to moderate cost levels, achieving competitive accuracy with fewer encrypted operations. Banded sparsity often minimizes cost but saturates earlier in accuracy, while row--column sparsity incurs substantially higher cost for marginal accuracy gains.
+	
+	Across all datasets, several sparsity configurations are strictly dominated, while others consistently lie on or near the Pareto frontier. This observation emphasizes that selecting an appropriate sparsity pattern is as important as choosing an overall sparsity level when designing models for encrypted inference.
+	
+	\subsection{Cross-Dataset Consistency and Scalability}
+	
+	Despite large differences in dimensionality, class count, and dataset complexity, the qualitative behavior of structured sparsity remains remarkably consistent across datasets. Low-dimensional datasets emphasize accuracy sensitivity, while high-dimensional datasets amplify computational cost differences. In all cases, structured sparsity enables substantial reductions in encrypted inference cost with controlled degradation in accuracy.
+	
+	These results demonstrate that structured sparsity provides a robust and scalable mechanism for balancing privacy-preserving inference cost and model performance across a wide range of practical deployment scenarios.
+	
+	
+	\section{Discussion and Limitations}
+	
+	This section discusses the implications of the experimental results, the practical insights they provide for encrypted inference, and the limitations of the current study.
+	
+	\subsection{Implications for Encrypted Inference Design}
+	
+	The results demonstrate that sparsity is an effective and predictable mechanism for reducing encrypted inference cost. More importantly, they show that \emph{sparsity structure} plays a critical role in determining computational efficiency. Models with identical sparsity densities can incur substantially different encrypted operation counts and runtimes depending on how nonzero weights are arranged.
+	
+	From a practical perspective, these findings suggest that encrypted inference systems should not rely solely on unstructured sparsification techniques. Instead, sparsity patterns should be selected deliberately to balance cost and accuracy. In particular, banded and random sparsity patterns frequently offer favorable tradeoffs, while row--column sparsity may be undesirable unless specific structural constraints are required.
+	
+	The consistency of observed trends across datasets indicates that these insights generalize beyond a single problem setting, making structured sparsity a viable design tool for a wide range of privacy-preserving inference applications.
+	
+	\subsection{Accuracy--Cost Tradeoffs}
+	
+	Across all datasets, accuracy degrades smoothly as sparsity increases, and no sparsity pattern exhibits abrupt or unstable behavior. This predictability is essential for deployment in encrypted environments, where inference budgets are often fixed or severely constrained.
+	
+	In several tabular datasets, sparse models achieve accuracy comparable to or exceeding that of dense models at intermediate densities. This behavior suggests that sparsification may implicitly regularize the model by suppressing noisy or redundant features. While this effect is dataset-dependent, it highlights the potential dual role of sparsity as both a computational and statistical tool.
+	
+	For high-dimensional datasets such as MNIST, absolute accuracy remains limited due to the use of a linear classifier. However, the relative tradeoffs between cost and accuracy remain informative, reinforcing the utility of sparsity even in challenging settings.
+	
+	\subsection{Limitations}
+	
+	This study has several limitations. First, we consider only linear models trained in plaintext. While linear classifiers are well suited to encrypted inference, the results may not directly extend to nonlinear models or deep neural networks.
+	
+	Second, the encrypted arithmetic abstraction used in this work does not correspond to a specific homomorphic encryption scheme. While encrypted operation counts and runtime provide meaningful proxies for computational cost, they do not capture scheme-specific effects such as ciphertext noise growth, bootstrapping, or parameter tuning.
+	
+	Third, training is performed entirely in plaintext, and only inference is evaluated under encryption. Fully encrypted training remains an open and significantly more challenging problem that is beyond the scope of this work.
+	
+	Finally, datasets are evaluated using a single train--test split. Although trends are consistent across datasets, additional validation using cross-validation or repeated trials could further strengthen statistical confidence.
+	
+	\subsection{Future Directions}
+	
+	Several directions for future work emerge from this study. Extending structured sparsity analysis to nonlinear models or shallow neural networks could provide insights into more expressive encrypted inference pipelines. Incorporating scheme-specific cost models would enable more precise performance estimates and tighter deployment constraints.
+	
+	Additionally, learning sparsity patterns directly during training, rather than applying them post hoc, may further improve cost--accuracy tradeoffs. Finally, integrating structured sparsity with other compression techniques such as quantization could yield additional gains for privacy-preserving machine learning systems.
+	
+	\section{Conclusion}
+	
+	This work examined the role of structured sparsity in reducing the computational cost of encrypted inference while maintaining acceptable classification accuracy. Using a linear classification framework and an abstract encrypted arithmetic model, we systematically evaluated how sparsity density and sparsity pattern affect encrypted operation counts, runtime, and predictive performance across multiple datasets.
+	
+	Our results show that sparsity provides substantial and predictable reductions in encrypted inference cost, particularly in high-dimensional settings. Importantly, models with identical sparsity densities can exhibit markedly different cost--accuracy tradeoffs depending on the structure of their sparsity. Among the patterns studied, banded and random sparsity frequently offer favorable tradeoffs, while row--column sparsity often incurs higher computational cost for limited accuracy gains.
+	
+	Across datasets ranging from low-dimensional tabular data to high-dimensional image data, qualitative trends remain consistent. Accuracy degrades smoothly as sparsity increases, and no sparsity pattern exhibits unstable behavior. In several cases, sparse models achieve performance comparable to dense baselines at moderate densities, suggesting that sparsification can also act as an implicit regularizer.
+	
+	Overall, these findings highlight structured sparsity as a practical design tool for encrypted inference systems. By carefully selecting sparsity patterns and densities, practitioners can significantly reduce encrypted computation cost while preserving model performance, enabling more scalable and efficient privacy-preserving machine learning deployments.
+
+\end{document}

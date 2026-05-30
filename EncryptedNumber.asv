@@ -1,0 +1,47 @@
+classdef EncryptedNumber
+    properties(Access = private)
+        storedValue double
+    end
+
+    methods
+        function obj = EncryptedNumber(v)
+            if nargin == 0
+                obj.storedValue = 0.0;
+            else
+                validateattributes(v, {'numeric'}, {'scalar', 'real', 'finite'}, 'EncryptedNumber', 'v');
+                obj.storedValue = double(v);
+            end
+        end
+
+        function c = plus(a, b)
+            [av, bv] = EncryptedNumber.getScalara(a, b, 'plus');
+            cost_tracker('add', 1);
+            c = EncryptedNumber(av + bv);
+        end
+
+        function c = minus(a, b)
+            [av, bv] = EncryptedNumber.getScalars(a, b, 'minus');
+            cost_tracker('add', 1);
+            c = EncryptedNumber(av - bv);
+        end
+
+        function c = mtimes(a, b)
+            [av, bv] = EncryptedNumber.getScalars(a, b, 'mtimes');
+            cost_tracker('mul', 1);
+            c = EncryptedNumber(av * bv);
+        end
+
+        function c = uminus(a)
+            [av, bv] = EncryptedNumber.getScalars(a, 0, 'uminus');
+            cost_tracker('mul', 1);
+            c = EncryptedNumber(-av);
+        end
+
+        function y = double(a)
+            if ~
+        end
+
+        function
+        end
+    end
+end

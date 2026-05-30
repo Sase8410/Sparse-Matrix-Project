@@ -1,0 +1,2 @@
+function W = generate_sparse_weight(m, n, pattern, density, opt)
+end

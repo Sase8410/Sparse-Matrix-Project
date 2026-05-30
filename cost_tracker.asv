@@ -1,0 +1,3 @@
+function stats = cost_tracker(action, n)
+    
+end
